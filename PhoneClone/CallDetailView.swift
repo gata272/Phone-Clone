@@ -5,6 +5,12 @@ struct CallDetailView: View {
     @EnvironmentObject var store: PhoneStore
     @Environment(\.dismiss) private var dismiss
     var number: String
+    @State private var currentNumber: String
+
+    init(number: String) {
+        self.number = number
+        _currentNumber = State(initialValue: number)
+    }
 
     @State private var editingEntry: CallEntry?
     @State private var showingActionNote = false
@@ -12,18 +18,18 @@ struct CallDetailView: View {
     @State private var historyExpanded = true
 
     private var entries: [CallEntry] {
-        store.entries(forNumber: number)
+        store.entries(forNumber: currentNumber)
     }
 
     private var name: String {
-        entries.first(where: { !$0.name.isEmpty })?.name ?? store.name(forNumber: number)
+        entries.first(where: { !$0.name.isEmpty })?.name ?? store.name(forNumber: currentNumber)
     }
 
     private var label: String {
         entries.first?.label ?? "携帯電話"
     }
 
-    private var isForeign: Bool { number.hasPrefix("+") }
+    private var isForeign: Bool { currentNumber.hasPrefix("+") }
 
     private var subtitle: String {
         if name.isEmpty && isForeign { return "不明" }
@@ -79,7 +85,7 @@ struct CallDetailView: View {
                         }
                         .padding(.top, 10)
 
-                        Text(name.isEmpty ? PhoneFormat.displayNumber(number) : name)
+                        Text(name.isEmpty ? PhoneFormat.displayNumber(currentNumber) : name)
                             .font(.system(size: 29, weight: .bold))
                             .foregroundStyle(.white)
                             .multilineTextAlignment(.center)
@@ -96,7 +102,7 @@ struct CallDetailView: View {
                                 showingActionNote = true
                             }
                             glassActionButton(image: "phone.fill", dimmed: false) {
-                                store.startCall(name: name, number: number)
+                                store.startCall(name: name, number: currentNumber)
                             }
                             glassActionButton(image: "video.fill", dimmed: false) {
                                 showingActionNote = true
@@ -166,29 +172,27 @@ struct CallDetailView: View {
                 }
                 .listRowBackground(Color.white.opacity(0.10))
 
-                // 名前を追加（未登録の番号のみ、純正と同じカード）
-                if name.isEmpty {
-                    Section {
-                        Button {
-                            showingNameSheet = true
-                        } label: {
-                            HStack {
-                                Text("名前を追加")
-                                    .foregroundStyle(.white)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.6))
-                            }
+                // 名前を追加／連絡先を編集（名前・番号を変更できる）
+                Section {
+                    Button {
+                        showingNameSheet = true
+                    } label: {
+                        HStack {
+                            Text(name.isEmpty ? "名前を追加" : "連絡先を編集")
+                                .foregroundStyle(.white)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.6))
                         }
                     }
-                    .listRowBackground(Color.white.opacity(0.10))
                 }
+                .listRowBackground(Color.white.opacity(0.10))
 
                 // 番号カード
                 Section {
                     Button {
-                        store.startCall(name: name, number: number)
+                        store.startCall(name: name, number: currentNumber)
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
@@ -203,7 +207,7 @@ struct CallDetailView: View {
                                         .padding(.vertical, 2)
                                         .background(Color.white.opacity(0.25), in: Capsule())
                                 }
-                                Text(PhoneFormat.displayNumber(number))
+                                Text(PhoneFormat.displayNumber(currentNumber))
                                     .foregroundStyle(.white)
                             }
                             Spacer()
@@ -217,13 +221,13 @@ struct CallDetailView: View {
 
                 Section {
                     Button {
-                        store.toggleFavorite(name: name, number: number, label: label)
+                        store.toggleFavorite(name: name, number: currentNumber, label: label)
                     } label: {
                         HStack {
-                            Text(store.isFavorite(number: number) ? "よく使う項目から削除" : "よく使う項目に追加")
+                            Text(store.isFavorite(number: currentNumber) ? "よく使う項目から削除" : "よく使う項目に追加")
                                 .foregroundStyle(.white)
                             Spacer()
-                            Image(systemName: store.isFavorite(number: number) ? "star.fill" : "star")
+                            Image(systemName: store.isFavorite(number: currentNumber) ? "star.fill" : "star")
                                 .foregroundStyle(Color.orange)
                         }
                     }
@@ -233,7 +237,7 @@ struct CallDetailView: View {
                 if !entries.isEmpty {
                     Section {
                         Button(role: .destructive) {
-                            store.deleteAllEntries(number: number)
+                            store.deleteAllEntries(number: currentNumber)
                         } label: {
                             Text("この番号の履歴をすべて削除")
                         }
@@ -271,8 +275,10 @@ struct CallDetailView: View {
                 .environmentObject(store)
         }
         .sheet(isPresented: $showingNameSheet) {
-            NameEntrySheet(number: number)
-                .environmentObject(store)
+            ContactEditSheet(oldNumber: currentNumber, initialName: name) { newNumber in
+                currentNumber = newNumber
+            }
+            .environmentObject(store)
         }
     }
 
@@ -291,23 +297,39 @@ struct CallDetailView: View {
     }
 }
 
-/// 未登録番号に名前を付けるシート（その番号の履歴すべてに反映）
-struct NameEntrySheet: View {
+/// 連絡先の名前・番号を編集するシート（その番号の履歴・お気に入り・留守電すべてに反映）
+struct ContactEditSheet: View {
     @EnvironmentObject var store: PhoneStore
     @Environment(\.dismiss) private var dismiss
-    var number: String
-    @State private var nameText = ""
+    var oldNumber: String
+    var onSaved: ((String) -> Void)?
+
+    @State private var nameText: String
+    @State private var numberText: String
+
+    init(oldNumber: String, initialName: String, onSaved: ((String) -> Void)? = nil) {
+        self.oldNumber = oldNumber
+        self.onSaved = onSaved
+        _nameText = State(initialValue: initialName)
+        _numberText = State(initialValue: PhoneFormat.displayNumber(oldNumber))
+    }
+
+    private var cleanedNumber: String {
+        numberText.filter { !$0.isWhitespace && $0 != "-" && $0 != "(" && $0 != ")" }
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     TextField("名前", text: $nameText)
+                    TextField("電話番号", text: $numberText)
+                        .keyboardType(.phonePad)
                 } footer: {
-                    Text("\(PhoneFormat.displayNumber(number)) の履歴すべてに、この名前が付きます。")
+                    Text("この連絡先の履歴・よく使う項目・留守番電話すべてに反映されます。")
                 }
             }
-            .navigationTitle("名前を追加")
+            .navigationTitle("連絡先を編集")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -315,10 +337,15 @@ struct NameEntrySheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
-                        store.setName(forNumber: number, name: nameText.trimmingCharacters(in: .whitespaces))
+                        store.updateContact(
+                            oldNumber: oldNumber,
+                            newName: nameText.trimmingCharacters(in: .whitespaces),
+                            newNumber: cleanedNumber
+                        )
+                        onSaved?(cleanedNumber)
                         dismiss()
                     }
-                    .disabled(nameText.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(cleanedNumber.isEmpty)
                 }
             }
         }

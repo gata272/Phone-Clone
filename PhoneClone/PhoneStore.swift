@@ -69,6 +69,25 @@ final class PhoneStore: ObservableObject {
         save()
     }
 
+    /// 連絡先の名前・番号を変更する（その番号の履歴・お気に入り・留守電すべてに反映）
+    func updateContact(oldNumber: String, newName: String, newNumber: String) {
+        let cleaned = newNumber.filter { !$0.isWhitespace && $0 != "-" && $0 != "(" && $0 != ")" }
+        guard !cleaned.isEmpty else { return }
+        for i in entries.indices where entries[i].number == oldNumber {
+            entries[i].number = cleaned
+            entries[i].name = newName
+        }
+        for i in favorites.indices where favorites[i].number == oldNumber {
+            favorites[i].number = cleaned
+            favorites[i].name = newName
+        }
+        for i in voicemails.indices where voicemails[i].number == oldNumber {
+            voicemails[i].number = cleaned
+            if !newName.isEmpty { voicemails[i].name = newName }
+        }
+        save()
+    }
+
     /// その番号の履歴すべて（とお気に入り）に名前を設定する
     func setName(forNumber number: String, name: String) {
         for i in entries.indices where entries[i].number == number {
@@ -206,6 +225,8 @@ final class PhoneStore: ObservableObject {
             CallEntry(name: "", number: "+420274913556", label: "チェコ", kind: .missed, date: at(0, 19, 50), durationSec: 0),
             // 今日
             CallEntry(name: "", number: "+18005550176", label: "アメリカ合衆国", kind: .missed, date: at(0, 6, 12), durationSec: 0),
+            CallEntry(name: "母", number: mother, label: "携帯電話", kind: .missed, date: at(0, 6, 20), durationSec: 0),
+            CallEntry(name: "母", number: mother, label: "携帯電話", kind: .incoming, date: at(0, 6, 22), durationSec: 842),
             CallEntry(name: "母", number: mother, label: "携帯電話", kind: .outgoing, date: at(0, 9, 5), durationSec: 382),
             // 昨日
             CallEntry(name: "", number: "+12025550147", label: "アメリカ合衆国", kind: .missed, date: at(1, 3, 41), durationSec: 0),
@@ -278,6 +299,14 @@ final class PhoneStore: ObservableObject {
             CallEntry(name: "兄", number: brother, label: "携帯電話", kind: .incoming, date: at(27, 20, 51), durationSec: 192),
             // 28日前
             CallEntry(name: "母", number: mother, label: "携帯電話", kind: .incoming, date: at(28, 19, 13), durationSec: 1124),
+            // 実機の直近履歴より：ステップ横浜（新規）ほか
+            CallEntry(name: "ステップ横浜", number: "0456213847", label: "その他", kind: .outgoing, date: at(3, 11, 48), durationSec: 96),
+            CallEntry(name: "母", number: mother, label: "携帯電話", kind: .outgoing, date: at(4, 19, 36), durationSec: 1024),
+            CallEntry(name: "兄", number: brother, label: "携帯電話", kind: .missed, date: at(5, 21, 7), durationSec: 0),
+            CallEntry(name: "ステップ横浜", number: "0456213847", label: "その他", kind: .outgoing, date: at(5, 15, 24), durationSec: 64),
+            CallEntry(name: "母", number: mother, label: "携帯電話", kind: .outgoing, date: at(5, 20, 41), durationSec: 763),
+            CallEntry(name: "母", number: mother, label: "携帯電話", kind: .outgoing, date: at(6, 18, 52), durationSec: 421),
+            CallEntry(name: "母", number: mother, label: "携帯電話", kind: .outgoing, date: at(6, 19, 3), durationSec: 268),
             // めい：3〜4日おきに夜、長時間通話する相手（約5週間分）
             CallEntry(name: "めい", number: "09072615384", label: "携帯電話", kind: .incoming, date: at(1, 21, 40), durationSec: 2189),
             CallEntry(name: "めい", number: "09072615384", label: "携帯電話", kind: .outgoing, date: at(3, 20, 56), durationSec: 2955),
