@@ -93,17 +93,44 @@ enum PhoneFormat {
             return "+423 \(a) \(b) \(c)"
         }
         guard digits.count == trimmed.count else { return trimmed }
+        // 国内番号はスペース区切り（例：045 324 5048）
         if digits.count == 11 {
+            // フリーダイヤル（0120・0800）は4-3-4、それ以外（携帯・IP電話）は3-4-4
+            if digits.hasPrefix("0120") || digits.hasPrefix("0800") {
+                let a = digits.prefix(4)
+                let b = digits.dropFirst(4).prefix(3)
+                let c = digits.dropFirst(7)
+                return "\(a) \(b) \(c)"
+            }
             let a = digits.prefix(3)
             let b = digits.dropFirst(3).prefix(4)
             let c = digits.dropFirst(7)
-            return "\(a)-\(b)-\(c)"
+            return "\(a) \(b) \(c)"
         }
         if digits.count == 10 {
-            let a = digits.prefix(2)
-            let b = digits.dropFirst(2).prefix(4)
+            // 東京（03）・大阪（06）は市外局番2桁、それ以外の主要都市は3桁、残りは4桁
+            let threeDigitAreas: Set<String> = [
+                "011", "022", "025", "026", "027", "028", "042", "043", "044", "045",
+                "046", "047", "048", "052", "053", "054", "075", "078", "079", "082",
+                "083", "086", "087", "088", "089", "092", "093", "095", "096", "097",
+                "098", "099",
+            ]
+            if digits.hasPrefix("03") || digits.hasPrefix("06") {
+                let a = digits.prefix(2)
+                let b = digits.dropFirst(2).prefix(4)
+                let c = digits.dropFirst(6)
+                return "\(a) \(b) \(c)"
+            }
+            if threeDigitAreas.contains(String(digits.prefix(3))) {
+                let a = digits.prefix(3)
+                let b = digits.dropFirst(3).prefix(3)
+                let c = digits.dropFirst(6)
+                return "\(a) \(b) \(c)"
+            }
+            let a = digits.prefix(4)
+            let b = digits.dropFirst(4).prefix(2)
             let c = digits.dropFirst(6)
-            return "\(a)-\(b)-\(c)"
+            return "\(a) \(b) \(c)"
         }
         return trimmed
     }
